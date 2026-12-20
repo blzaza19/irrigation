@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Irrigation controller</title>
+<style>
+:root{--bg:#f2f5f1;--card:#fff;--ink:#14241c;--mut:#5d6b63;--line:#dde4de;--pri:#0f7a4a;--pri2:#e3f3ea;--blue:#1565d8;--red:#c62828;--amb:#b26a00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{background:#0d3b2a;color:#fff;padding:14px 16px 16px}
+header h1{margin:0;font-size:20px;font-weight:700}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pill{background:rgba(255,255,255,.12);border-radius:20px;padding:3px 10px;font-size:13px}
+.pill.ok{background:#2e9e66}.pill.warn{background:#c77700}
+main{max-width:960px;margin:auto;padding:14px}
+h2{font-size:17px;margin:22px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.line h3{margin:0;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+.st{font-size:12px;font-weight:700;border-radius:10px;padding:2px 8px;background:#eef1ee;color:var(--mut)}
+.st.run{background:var(--pri);color:#fff}#autoCard.on{border:2px solid var(--pri);background:var(--pri2)}.st.q{background:#fff1d6;color:var(--amb)}
+.prog{height:6px;background:#e7ece8;border-radius:3px;margin:10px 0 4px;overflow:hidden}.prog i{display:block;height:100%;background:var(--pri)}
+.small{font-size:13px;color:var(--mut)}
+.ed{grid-template-columns:repeat(auto-fit,minmax(290px,1fr))}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}
+input,select,button{font:inherit;font-size:16px}
+input[type=number],input[type=time],input[type=text],input[type=password],select{border:1px solid #c9d3cc;border-radius:8px;padding:8px;background:#fff;color:var(--ink);min-width:0}
+input[type=number]{width:72px}
+button{border:0;border-radius:8px;padding:9px 14px;font-weight:600;cursor:pointer;background:var(--pri);color:#fff;min-height:40px}
+button.sec{background:#e8eee9;color:var(--ink)}button.red{background:var(--red)}button.link{background:none;color:var(--blue);padding:6px}
+button:disabled{opacity:.45}
+.days{display:flex;gap:4px;flex-wrap:wrap;width:100%}
+.day{width:32px;height:32px;padding:0;border-radius:50%;background:#e8eee9;color:var(--mut);font-size:13px;min-height:0}
+.day.on{background:var(--pri);color:#fff}
+.ev{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.ev:first-of-type{border-top:0}
+.lh{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.lh b{font-size:16px}
+.sw{display:flex;align-items:center;gap:6px;font-size:14px}
+.sw input{width:20px;height:20px}
+.scn{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.scn select{flex:1 1 180px}
+.badge{font-size:12px;background:var(--pri2);color:var(--pri);border-radius:10px;padding:2px 8px;font-weight:700}
+.dirty{color:var(--amb);font-weight:700;font-size:13px}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#14241c;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none}
+#toast.show{opacity:1}
+.set{display:grid;gap:8px;grid-template-columns:1fr}
+@media(min-width:640px){.set{grid-template-columns:1fr 1fr}}
+footer{text-align:center;color:var(--mut);font-size:12px;padding:20px}
+body.is-remote .local,body:not(.is-remote) .remote{display:none}
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h1>💧 Irrigation controller</h1><button id="lang" class="sec" style="min-height:34px;padding:4px 12px;font-size:14px" aria-label="Language">EN | ع</button></div>
+  <div class="bar" id="bar"><span class="pill">Connecting…</span></div>
+</header>
+<div id="login" class="card" style="display:none;max-width:440px;margin:24px auto;width:calc(100% - 28px)">
+  <b style="font-size:17px">Remote access</b>
+  <p class="small">Enter your EMQX Cloud details and the controller's Device ID (shown in the controller's Settings when you are on its Wi-Fi). They are saved on this device only.</p>
+  <div class="set" style="grid-template-columns:1fr">
+    <input type="text" id="lgHost" placeholder="Broker address, e.g. x1a2b3c4.ala.eu-central-1.emqxsl.com" autocapitalize="off">
+    <input type="text" id="lgUser" placeholder="Username" autocapitalize="off">
+    <input type="password" id="lgPass" placeholder="Password">
+    <input type="text" id="lgDev" placeholder="Device ID, e.g. 3A7C" autocapitalize="characters">
+    <button id="lgGo">Connect</button>
+    <button id="install" class="sec" style="display:none">📲 Install the app on this phone</button>
+    <p class="small" id="iosHint" style="display:none">iPhone: tap Share, then "Add to Home Screen".</p>
+    <p class="small" id="lgMsg"></p>
+  </div>
+</div>
+<main id="app">
+  <div class="card" id="autoCard" style="margin-bottom:14px">
+    <div class="row" style="margin:0;justify-content:space-between">
+      <b style="font-size:17px">Automatic irrigation</b><span id="autoState" class="st">OFF</span>
+    </div>
+    <p class="small" id="autoInfo">After power-up everything stays off. Choose a scenario and start it.</p>
+    <div class="row">
+      <select id="autoScn" style="flex:1 1 180px" aria-label="Scenario to run"></select>
+      <button id="autoBtn">Start automatic</button>
+    </div>
+  </div>
+  <div class="row" style="justify-content:space-between;margin-top:0">
+    <h2 style="margin:6px 0">Lines</h2>
+    <button class="red" id="stopAll">Stop all</button>
+  </div>
+  <div class="grid" id="lines"></div>
+
+  <h2>Schedule scenarios</h2>
+  <div class="card">
+    <div class="scn">
+      <select id="scnSel" aria-label="Scenario"></select>
+      <span id="actBadge" class="badge">Active</span>
+    </div>
+    <div class="row">
+      <input type="text" id="scnName" maxlength="23" placeholder="Scenario name" style="flex:1 1 160px">
+      <button id="activate" class="sec">Make active</button>
+      <button id="addScn" class="sec">+ New</button>
+      <button id="dupScn" class="sec">Duplicate</button>
+      <button id="delScn" class="sec">Delete</button>
+    </div>
+  </div>
+  <div class="grid ed" id="editor" style="margin-top:10px"></div>
+  <div class="row" id="savebar" style="position:sticky;bottom:0;background:var(--bg);padding:10px 0;display:none">
+    <button id="save" style="flex:1">Save to controller</button>
+    <button id="revert" class="sec">Undo changes</button>
+    <span id="dirty" class="dirty"></span>
+  </div>
+
+  <h2>Settings</h2>
+  <div class="set">
+    <div class="card">
+      <b>Clock</b>
+      <p class="small" id="clockInfo">—</p>
+      <button id="syncTime">Set clock from this device</button>
+    </div>
+    <div class="card local">
+      <b>Home Wi-Fi (router)</b>
+      <p class="small" id="wifiInfo">—</p>
+      <div class="row"><input type="text" id="ssid" placeholder="Network name" style="flex:1"></div>
+      <div class="row"><input type="password" id="pass" placeholder="Password" style="flex:1"><button id="saveWifi">Connect</button></div>
+    </div>
+    <div class="card local">
+      <b>Remote access (internet)</b>
+      <p class="small" id="cloudInfo">—</p>
+      <div class="set" style="grid-template-columns:1fr">
+        <input type="text" id="mqHost" placeholder="EMQX broker address (…emqxsl.com)" autocapitalize="off">
+        <div class="row" style="margin:0"><input type="text" id="mqUser" placeholder="Username" style="flex:1" autocapitalize="off"><input type="number" id="mqPort" value="8883" style="width:90px" aria-label="Port"></div>
+        <div class="row" style="margin:0"><input type="password" id="mqPass" placeholder="Password (leave empty to keep)" style="flex:1"><button id="saveCloud">Save</button></div>
+      </div>
+    </div>
+    <div class="card remote">
+      <b>Remote access</b>
+      <p class="small" id="remoteInfo">—</p>
+      <button class="sec" id="logout">Sign out on this device</button>
+      <button id="install2" class="sec" style="display:none;margin-top:8px">📲 Install the app on this phone</button>
+    </div>
+    <div class="card">
+      <b>After a power cut</b>
+      <div class="row"><select id="resume" style="flex:1" aria-label="After power-up">
+        <option value="0">Stay OFF until I start it (default)</option>
+        <option value="1">Resume automatic irrigation by itself</option>
+      </select></div>
+    </div>
+    <div class="card local">
+      <b>Relay module</b>
+      <p class="small">If all lines turn ON when the controller starts, choose the other type.</p>
+      <div class="row"><select id="relayType" style="flex:1" aria-label="Relay module type">
+        <option value="1">Active LOW (input LOW = relay ON)</option>
+        <option value="0">Active HIGH (input HIGH = relay ON)</option>
+      </select></div>
+    </div>
+    <div class="card local">
+      <b>Admin password</b>
+      <p class="small">User name is <b>admin</b>. Leave empty to turn the login off.</p>
+      <div class="row"><input type="password" id="admin" placeholder="New password" style="flex:1"><button id="saveAdmin">Save</button></div>
+    </div>
+  </div>
+</main>
+<footer id="foot"></footer>
+<div id="toast"></div>
+<script>
+/* ---------- language: Arabic (default) / English ---------- */
+let LANG='ar';try{LANG=localStorage.getItem('irrLang')||'ar'}catch(e){}
+const L=(en,ar)=>LANG==='ar'?ar:en;
+const DN=L(['S','M','T','W','T','F','S'],['ح','ن','ث','ر','خ','ج','س']),DL=L(['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],['الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت']);
+const DAYAR={Sun:'الأحد',Mon:'الإثنين',Tue:'الثلاثاء',Wed:'الأربعاء',Thu:'الخميس',Fri:'الجمعة',Sat:'السبت'};
+const AR={
+'💧 Irrigation controller':'💧 متحكم الري','Connecting…':'جارٍ الاتصال…','Remote access':'التحكم عن بُعد',
+"Enter your EMQX Cloud details and the controller's Device ID (shown in the controller's Settings when you are on its Wi-Fi). They are saved on this device only.":'أدخل بيانات حساب EMQX Cloud ورقم الجهاز (يظهر في إعدادات الجهاز عندما تكون متصلاً بشبكته). تُحفظ هذه البيانات على هذا الهاتف فقط.',
+'Broker address, e.g. x1a2b3c4.ala.eu-central-1.emqxsl.com':'عنوان الخادم، مثل x1a2b3c4.ala.eu-central-1.emqxsl.com','Username':'اسم المستخدم','Password':'كلمة السر','Device ID, e.g. 3A7C':'رقم الجهاز، مثل 3A7C','Connect':'اتصال',
+'Automatic irrigation':'الري الآلي','ON':'يعمل','OFF':'متوقف','After power-up everything stays off. Choose a scenario and start it.':'بعد التشغيل يبقى كل شيء مطفأً. اختر سيناريو وشغّله.',
+'Start automatic':'تشغيل الري الآلي','Stop automatic':'إيقاف الري الآلي','Lines':'الخطوط','Stop all':'إيقاف الكل','Schedule scenarios':'سيناريوهات الري','Active':'مفعّل',
+'Scenario name':'اسم السيناريو','Make active':'اجعله المفعّل','+ New':'+ جديد','Duplicate':'نسخ','Delete':'حذف','Save to controller':'حفظ في الجهاز','Undo changes':'تراجع','Unsaved changes':'تعديلات غير محفوظة',
+'Settings':'الإعدادات','Clock':'الساعة','Set clock from this device':'ضبط الساعة من هذا الجهاز','Home Wi-Fi (router)':'شبكة الواي فاي (الراوتر)','Network name':'اسم الشبكة',
+'Remote access (internet)':'التحكم عن بُعد (الإنترنت)','EMQX broker address (…emqxsl.com)':'عنوان خادم EMQX (…emqxsl.com)','Password (leave empty to keep)':'كلمة السر (اتركها فارغة للإبقاء عليها)','Save':'حفظ',
+'Sign out on this device':'تسجيل الخروج من هذا الجهاز','After a power cut':'بعد انقطاع الكهرباء','Stay OFF until I start it (default)':'يبقى متوقفاً حتى أشغّله (افتراضي)','Resume automatic irrigation by itself':'يعود الري الآلي للعمل وحده',
+'Relay module':'وحدة الريليه','If all lines turn ON when the controller starts, choose the other type.':'إذا اشتغلت كل الخطوط عند تشغيل الجهاز، اختر النوع الآخر.',
+'Active LOW (input LOW = relay ON)':'Active LOW (إشارة LOW = الريليه يعمل)','Active HIGH (input HIGH = relay ON)':'Active HIGH (إشارة HIGH = الريليه يعمل)',
+'Admin password':'كلمة سر المدير','User name is':'اسم المستخدم:','. Leave empty to turn the login off.':'. اتركها فارغة لإلغاء طلب الدخول.','New password':'كلمة سر جديدة',
+'Enabled':'مفعّل','No start times.':'لا توجد أوقات تشغيل.','+ Add start time':'+ إضافة وقت تشغيل','Remove':'حذف','min':'دقيقة',
+'Running':'يعمل','Manual':'يدوي','Off':'مطفأ','No schedule':'لا يوجد جدول','Manual only':'تشغيل يدوي فقط','Start':'تشغيل','Stop':'إيقاف',
+'All lines stopped':'تم إيقاف كل الخطوط','Press "Save to controller" to apply':'اضغط "حفظ في الجهاز" للتطبيق','Pick at least one day for every start time':'اختر يوماً واحداً على الأقل لكل وقت تشغيل',
+'Saved — kept even without internet':'تم الحفظ، ويبقى محفوظاً حتى بدون إنترنت','Could not load scenarios':'تعذّر تحميل السيناريوهات','Clock set':'تم ضبط الساعة','Password saved':'تم حفظ كلمة السر',
+'Saved — connecting to the cloud…':'تم الحفظ، جارٍ الاتصال بالسحابة…','Saved':'تم الحفظ','Saved — all lines switched OFF':'تم الحفظ وإطفاء كل الخطوط','Save your scenario changes first':'احفظ تعديلات السيناريو أولاً',
+'Automatic irrigation started':'تم تشغيل الري الآلي','Automatic irrigation stopped, all lines off':'تم إيقاف الري الآلي وإطفاء كل الخطوط',
+'The controller did not answer':'الجهاز لم يردّ','Not connected to the cloud':'غير متصل بالسحابة',"Only available on the controller's own Wi-Fi":'متاح فقط على شبكة الجهاز نفسها','Fill in all four fields':'املأ الخانات الأربع',
+'Could not load the MQTT library (check the internet connection)':'تعذّر تحميل مكتبة MQTT (تحقق من الإنترنت)','Error':'خطأ','Clock set automatically from this device':'تم ضبط الساعة تلقائياً من هذا الجهاز',
+'☁ Remote · not signed in':'☁ عن بُعد · لم يتم تسجيل الدخول','📲 Install the app on this phone':'📲 تثبيت التطبيق على هذا الهاتف','iPhone: tap Share, then "Add to Home Screen".':'آيفون: اضغط زر المشاركة ثم "إضافة إلى الشاشة الرئيسية".'};
+const RX=[[/^Line (\d)$/,'الخط $1'],[/^Queued #(\d+)$/,'بالانتظار ($1)'],[/^(\d+:\d\d) left$/,'متبقٍ $1'],
+ [/^Next: (\w{3}) (\d\d:\d\d)$/,(m,d,t)=>'القادم: '+(DAYAR[d]||d)+' '+t],[/^(.*) \(active\)$/,'$1 (مفعّل)'],
+ [/^Line (\d) started$/,'تم تشغيل الخط $1'],[/^Line (\d) stopped$/,'تم إيقاف الخط $1'],[/^Connecting to (.*)…$/,'جارٍ الاتصال بـ $1…'],[/^Could not connect: (.*)$/,'تعذّر الاتصال: $1']];
+function tr(v){if(LANG!=='ar'||!v)return v;const k=v.trim();if(!k)return v;let r=AR[k];
+  if(r===undefined)for(const[a,b]of RX)if(a.test(k)){r=k.replace(a,b);break}
+  return r===undefined?v:v.replace(k,r)}
+function trNode(n){if(LANG!=='ar'||!n)return;
+  if(n.nodeType===3){const p=n.parentNode;if(p&&!/^(SCRIPT|STYLE)$/.test(p.nodeName)){const v=tr(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v}return}
+  if(n.nodeType!==1)return;if(n.placeholder)n.placeholder=tr(n.placeholder);for(const c of n.childNodes)trNode(c)}
+if(LANG==='ar'){document.documentElement.lang='ar';document.documentElement.dir='rtl';document.title='متحكم الري'}
+const $=id=>document.getElementById(id);
+let ST=null,S=null,saved='',sel=0;const MIN=[10,10,10,10];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hm=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2200)}
+/* Local mode: page served by the controller (http://192.168.x.x or irrigation.local) -> HTTP API.
+   Remote mode: page opened from anywhere else -> same API through the EMQX Cloud MQTT broker
+   (MQTT over secure WebSocket: wss://<broker>:8084/mqtt). */
+const REMOTE=!(location.protocol==='http:'&&(/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)||location.hostname.endsWith('.local')));
+async function localApi(p,b){const r=await fetch(p,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json();if(j.ok===false)throw new Error(j.error||'Error');return j}
+let MQ=null,CFG=null,RS=null,RSC=null,ONLINE=null,LASTSEEN=0,SEQ=0;const PEND={};
+const tp=t=>'irr/'+CFG.dev+'/'+t;
+function cmd(o){return new Promise((ok,no)=>{if(!MQ||!MQ.connected)return no(new Error('Not connected to the cloud'));
+  const id=++SEQ;o.id=id;const t=setTimeout(()=>{delete PEND[id];no(new Error('The controller did not answer'))},10000);
+  PEND[id]=j=>{clearTimeout(t);delete PEND[id];j.ok===false?no(new Error(j.error||'Error')):ok(j)};MQ.publish(tp('cmd'),JSON.stringify(o),{qos:1})})}
+async function remoteApi(p,b){
+  if(b===undefined){
+    if(p==='/api/state'){if(!RS)throw new Error('waiting');return RS}
+    if(p==='/api/scenarios'){for(let i=0;i<50&&!RSC;i++)await new Promise(r=>setTimeout(r,200));if(RSC)return JSON.parse(JSON.stringify(RSC));return cmd({cmd:'scenarios'})}
+  }
+  if(p==='/api/run')return cmd({cmd:'run',line:b.line+1,min:b.min});
+  if(p==='/api/stop')return cmd(b.line<0?{cmd:'stop'}:{cmd:'stop',line:b.line+1});
+  if(p==='/api/scenarios')return cmd({cmd:'save',act:b.act,list:b.list});
+  if(p==='/api/resume')return cmd({cmd:'resume',on:b.resume});
+  if(p==='/api/auto')return cmd({cmd:'auto',on:b.on,i:b.act});
+  if(p==='/api/time')return cmd(Object.assign({cmd:'time'},b));
+  throw new Error('Only available on the controller\'s own Wi-Fi');
+}
+const api=(p,b)=>REMOTE?remoteApi(p,b):localApi(p,b);
+function loadScript(u){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>no(new Error('Could not load the MQTT library (check the internet connection)'));document.head.appendChild(s)})}
+async function remoteConnect(c){
+  $('lgMsg').textContent='Connecting…';
+  if(!window.mqtt)await loadScript('https://unpkg.com/mqtt@5/dist/mqtt.min.js');
+  if(MQ)MQ.end(true);
+  CFG=c;RS=RSC=null;
+  MQ=mqtt.connect('wss://'+c.host+':8084/mqtt',{username:c.user,password:c.pass,clientId:'app-'+Math.random().toString(16).slice(2,10),reconnectPeriod:4000,connectTimeout:10000});
+  MQ.on('connect',()=>{MQ.subscribe([tp('state'),tp('scenarios'),tp('online'),tp('resp')]);$('login').style.display='none';$('app').style.display='';try{localStorage.setItem('irrCloud',JSON.stringify(c))}catch(e){}
+    if(!S)loadScn().catch(()=>toast('Could not load scenarios'))});
+  MQ.on('error',e=>{$('lgMsg').textContent='Could not connect: '+e.message});
+  MQ.on('message',(t,m)=>{let j;const txt=m.toString();
+    if(t===tp('online')){ONLINE=txt==='1';renderState();return}
+    try{j=JSON.parse(txt)}catch(e){return}
+    if(t===tp('state')){RS=j;ST=j;LASTSEEN=Date.now();renderState()}
+    else if(t===tp('scenarios')){RSC=j;if(S&&!dirty()){S=JSON.parse(JSON.stringify(j));saved=JSON.stringify(S);sel=Math.min(sel,S.list.length-1);renderEditor()}}
+    else if(t===tp('resp')&&PEND[j.id])PEND[j.id](j)});
+}
+
+/* ---------- live state ---------- */
+function clockOff(s){const c=new Date(s.time.replace(' ','T'));const ref=REMOTE?LASTSEEN:Date.now();return !isNaN(c)&&Math.abs(c-ref)>180000}
+function renderState(){
+  const s=ST;if(!s)return;
+  const src=s.ac&&s.dc?'220 V AC + 12 V DC':s.ac?'220 V AC':s.dc?'12 V DC':L('No input detected','لا يوجد مصدر كهرباء');
+  const off=REMOTE&&(ONLINE===false||Date.now()-LASTSEEN>150000);
+  $('bar').innerHTML=(REMOTE?`<span class="pill ${off?'warn':'ok'}">☁ ${off?L('Controller offline — last data ','الجهاز غير متصل، آخر بيانات ')+esc(s.time.slice(11,16)):L('Remote · online','عن بُعد · متصل')}</span>`:'')+
+   `<span class="pill">${esc(DL[s.dow])} <bdi>${esc(s.time.slice(0,16))}</bdi></span>`+
+   `<span class="pill ${s.ac||s.dc?'ok':'warn'}">⚡ <bdi>${esc(src)}</bdi></span>`+
+   `<span class="pill ${s.sta?'ok':''}">📶 ${s.sta?esc(s.ssid):L('Hotspot only','نقطة اتصال فقط')}</span>`+
+   (s.auto?`<span class="pill ok">▶ ${L('Auto','آلي')}: ${esc(s.scn)}</span>`:`<span class="pill">⏸ ${L('Automatic OFF','الري الآلي متوقف')}</span>`)+(s.rtc?'':`<span class="pill warn">${L('Clock module (DS3231) not found — check its wiring','دائرة الساعة DS3231 غير موجودة، افحص التوصيل')}</span>`)+(s.timeOk?'':`<span class="pill warn">${L('Clock not set — schedules paused','الساعة غير مضبوطة، الجداول متوقفة')}</span>`)+(s.timeOk&&clockOff(s)?`<span class="pill warn">${L('Clock differs from this device','ساعة الجهاز تختلف عن هذا الهاتف')}</span>`:'');
+  let h='';
+  for(let i=0;i<4;i++){
+    const run=s.run&&s.run.line===i,qi=s.queue.indexOf(i);
+    const st=run?`<span class="st run">${s.run.manual?'Manual':'Running'}</span>`:qi>=0?`<span class="st q">Queued #${qi+1}</span>`:'<span class="st">Off</span>';
+    const left=run?Math.max(0,s.run.left-(REMOTE?Math.floor((Date.now()-LASTSEEN)/1000):0)):0;const pct=run?100-Math.round(100*left/Math.max(1,s.run.total)):0;
+    h+=`<div class="card line"><h3>Line ${i+1}${st}</h3>
+      <div class="prog"><i style="width:${pct}%"></i></div>
+      <div class="small">${run?mmss(left)+' left':s.next[i]?'Next: '+esc(s.next[i]):s.auto?'No schedule':'Manual only'}</div>
+      <div class="row"><input type="number" min="1" max="720" value="${MIN[i]}" id="m${i}" data-min="${i}" aria-label="Minutes"><span class="small">min</span>
+      ${run?`<button class="red" data-stop="${i}">Stop</button>`:`<button data-run="${i}">Start</button>`}</div></div>`;
+  }
+  const f=document.activeElement;if(!(f&&f.closest&&f.closest('#lines')&&f.tagName==='INPUT'))$('lines').innerHTML=h;
+  renderAuto();
+  $('clockInfo').textContent=(s.timeOk?L('Controller time: ','وقت الجهاز: ')+s.time+(clockOff(s)?L(' — different from this device, press the button',' (يختلف عن هذا الهاتف، اضغط الزر)'):''):L('The clock is not set — schedules are paused. Press the button.','الساعة غير مضبوطة والجداول متوقفة. اضغط الزر.'))+(s.rtc?' · DS3231 OK':L(' · DS3231 not found (time is lost at every power cut)',' · لم يتم العثور على DS3231 (يضيع الوقت عند كل انقطاع كهرباء)'))+(s.tz?L(' · zone ',' · المنطقة ')+s.tz:'');
+  if(!SYNCED&&(!s.timeOk||clockOff(s))){SYNCED=true;syncClock(true)}
+  $('wifiInfo').textContent=(s.sta?L(`Connected to ${s.ssid} · http://${s.ip} · http://irrigation.local`,`متصل بـ ${s.ssid} · http://${s.ip} · http://irrigation.local`):L('Not connected to a router','غير متصل بالراوتر'))+L(` · Hotspot ${s.ap} · http://${s.apIp}`,` · نقطة الاتصال ${s.ap} · http://${s.apIp}`);
+  $('cloudInfo').textContent=s.mqHost?(s.cloud?L(`Connected to the cloud · Device ID ${s.dev}`,`متصل بالسحابة · رقم الجهاز ${s.dev}`):L(`Not connected to the cloud yet (needs the router with internet) · Device ID ${s.dev}`,`غير متصل بالسحابة بعد (يحتاج راوتر فيه إنترنت) · رقم الجهاز ${s.dev}`)):L(`Off · Device ID ${s.dev}. Enter your EMQX Cloud details to control the system from anywhere.`,`غير مفعّل · رقم الجهاز ${s.dev}. أدخل بيانات EMQX Cloud للتحكم من أي مكان.`);
+  if(document.activeElement!==$('mqHost')&&!$('mqHost').value)$('mqHost').value=s.mqHost||'';
+  if(document.activeElement!==$('mqUser')&&!$('mqUser').value)$('mqUser').value=s.mqUser||'';
+  if(REMOTE&&CFG)$('remoteInfo').textContent=L(`Device ${CFG.dev} via ${CFG.host}`,`الجهاز ${CFG.dev} عبر ${CFG.host}`);
+  if(s.resume!==undefined&&document.activeElement!==$('resume'))$('resume').value=s.resume?'1':'0';
+  if(s.relayLow!==undefined&&document.activeElement!==$('relayType'))$('relayType').value=s.relayLow?'1':'0';
+  $('foot').textContent=`${s.ap} · ${s.sta?s.ip+' · ':''}${s.apIp}`;
+}
+async function poll(){if(REMOTE){renderState();return}try{ST=await api('/api/state');renderState()}catch(e){}}
+$('lines').onclick=async e=>{
+  const r=e.target.dataset.run,p=e.target.dataset.stop;
+  try{
+    if(r!==undefined){await api('/api/run',{line:+r,min:MIN[+r]});toast('Line '+(+r+1)+' started')}
+    if(p!==undefined){await api('/api/stop',{line:+p});toast('Line '+(+p+1)+' stopped')}
+    poll();
+  }catch(x){toast(x.message)}
+};
+$('lines').oninput=e=>{const i=e.target.dataset.min;if(i!==undefined)MIN[+i]=Math.min(720,Math.max(1,+e.target.value||1))};
+$('stopAll').onclick=async()=>{try{await api('/api/stop',{line:-1});toast('All lines stopped');poll()}catch(x){toast(x.message)}};
+
+function renderAuto(){
+  const s=ST;if(!s)return;
+  $('autoCard').classList.toggle('on',!!s.auto);
+  $('autoState').textContent=s.auto?'ON':'OFF';$('autoState').className='st'+(s.auto?' run':'');
+  $('autoInfo').textContent=s.auto?L(`Running scenario "${s.scn}" on its schedule.`,`يعمل السيناريو "${s.scn}" حسب جدوله.`)+(s.timeOk?'':L(' Waiting: set the clock first.',' بانتظار ضبط الساعة.')):L('Automatic schedule is OFF: lines only run when you start them. Choose a scenario and start it.','الري الآلي متوقف: الخطوط تعمل فقط عندما تشغّلها. اختر سيناريو وشغّله.');
+  $('autoBtn').textContent=s.auto?'Stop automatic':'Start automatic';$('autoBtn').className=s.auto?'red':'';
+  $('autoScn').disabled=!!s.auto;
+  if(S&&document.activeElement!==$('autoScn')){const v=s.auto||$('autoScn').value===''?s.act:+$('autoScn').value;
+    $('autoScn').innerHTML=S.list.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('');$('autoScn').value=String(Math.min(v,S.list.length-1))}
+}
+$('autoBtn').onclick=async()=>{
+  const on=!(ST&&ST.auto);
+  if(on&&S&&dirty()){toast('Save your scenario changes first');return}
+  const act=+$('autoScn').value||0;
+  try{await api('/api/auto',{on,act});toast(on?'Automatic irrigation started':'Automatic irrigation stopped, all lines off');
+    if(on&&S){S.act=act;saved=JSON.stringify(S);renderEditor()}poll()}catch(x){toast(x.message)}};
+
+/* ---------- scenario editor ---------- */
+const dirty=()=>JSON.stringify(S)!==saved;
+function markDirty(){const d=dirty();$('savebar').style.display=d?'flex':'none';$('dirty').textContent=d?'Unsaved changes':''}
+function renderEditor(){
+  const sc=S.list[sel];
+  $('scnSel').innerHTML=S.list.map((x,i)=>`<option value="${i}" ${i===sel?'selected':''}>${esc(x.name)}${i===S.act?' (active)':''}</option>`).join('');
+  $('scnName').value=sc.name;
+  $('actBadge').style.display=sel===S.act?'':'none';
+  $('activate').disabled=sel===S.act;
+  $('addScn').disabled=$('dupScn').disabled=S.list.length>=S.max;
+  $('delScn').disabled=S.list.length<=1;
+  $('editor').innerHTML=sc.lines.map((ln,l)=>`<div class="card">
+    <div class="lh"><b>Line ${l+1}</b><label class="sw"><input type="checkbox" data-l="${l}" data-k="on" ${ln.on?'checked':''}>Enabled</label></div>
+    ${ln.ev.map((ev,e)=>`<div class="ev">
+      <div class="days">${DN.map((d,b)=>`<button class="day ${ev.d>>b&1?'on':''}" data-l="${l}" data-e="${e}" data-b="${b}" title="${DL[b]}">${d}</button>`).join('')}</div>
+      <input type="time" value="${hm(ev.t)}" data-l="${l}" data-e="${e}" data-k="t" aria-label="Start time">
+      <input type="number" min="1" max="720" value="${ev.m}" data-l="${l}" data-e="${e}" data-k="m" aria-label="Duration"><span class="small">min</span>
+      <button class="link" data-l="${l}" data-e="${e}" data-k="del">Remove</button></div>`).join('')||'<p class="small">No start times.</p>'}
+    ${ln.ev.length<4?`<button class="sec" data-l="${l}" data-k="add">+ Add start time</button>`:''}
+  </div>`).join('');
+  markDirty();
+}
+$('editor').onclick=e=>{
+  const t=e.target,d=t.dataset;if(d.l===undefined)return;
+  const ln=S.list[sel].lines[+d.l];
+  if(d.b!==undefined){ln.ev[+d.e].d^=1<<+d.b;renderEditor()}
+  else if(d.k==='del'){ln.ev.splice(+d.e,1);renderEditor()}
+  else if(d.k==='add'){ln.ev.push({d:127,t:6*60,m:10});renderEditor()}
+};
+$('editor').onchange=e=>{
+  const t=e.target,d=t.dataset;if(d.l===undefined)return;
+  const ln=S.list[sel].lines[+d.l];
+  if(d.k==='on')ln.on=t.checked;
+  if(d.k==='t'){const[a,b]=t.value.split(':');ln.ev[+d.e].t=(+a)*60+(+b)}
+  if(d.k==='m')ln.ev[+d.e].m=Math.min(720,Math.max(1,+t.value||1));
+  markDirty();
+};
+$('scnSel').onchange=e=>{sel=+e.target.value;renderEditor()};
+$('scnName').oninput=e=>{S.list[sel].name=e.target.value.slice(0,23)||'Scenario';markDirty();$('scnSel').options[sel].text=S.list[sel].name};
+$('activate').onclick=()=>{S.act=sel;renderEditor();toast('Press "Save to controller" to apply')};
+const blank=n=>({name:n,lines:[0,1,2,3].map(()=>({on:true,ev:[]}))});
+$('addScn').onclick=()=>{S.list.push(blank('Scenario '+(S.list.length+1)));sel=S.list.length-1;renderEditor()};
+$('dupScn').onclick=()=>{const c=JSON.parse(JSON.stringify(S.list[sel]));c.name=(c.name+' copy').slice(0,23);S.list.push(c);sel=S.list.length-1;renderEditor()};
+$('delScn').onclick=()=>{if(S.list.length<2)return;S.list.splice(sel,1);if(S.act>=sel&&S.act>0)S.act--;sel=Math.min(sel,S.list.length-1);renderEditor()};
+$('revert').onclick=()=>{S=JSON.parse(saved);sel=Math.min(sel,S.list.length-1);renderEditor()};
+$('save').onclick=async()=>{
+  for(const sc of S.list)for(const ln of sc.lines)for(const ev of ln.ev)if(!ev.d){toast('Pick at least one day for every start time');return}
+  try{await api('/api/scenarios',S);saved=JSON.stringify(S);markDirty();renderEditor();toast('Saved — kept even without internet');poll()}catch(x){toast(x.message)}
+};
+async function loadScn(){S=await api('/api/scenarios');saved=JSON.stringify(S);sel=S.act;renderEditor();renderAuto()}
+
+/* ---------- settings ---------- */
+let SYNCED=false;
+async function syncClock(auto){const d=new Date();try{await api('/api/time',{epoch:Math.floor(d.getTime()/1000),tz:-d.getTimezoneOffset(),y:d.getFullYear(),mo:d.getMonth()+1,d:d.getDate(),h:d.getHours(),mi:d.getMinutes(),s:d.getSeconds()});toast(auto?'Clock set automatically from this device':'Clock set');poll()}catch(x){if(!auto)toast(x.message)}}
+$('syncTime').onclick=()=>syncClock(false);
+$('saveWifi').onclick=async()=>{try{await api('/api/net',{ssid:$('ssid').value,pass:$('pass').value});toast('Connecting to '+$('ssid').value+'…')}catch(x){toast(x.message)}};
+$('saveCloud').onclick=async()=>{try{await api('/api/net',{mqHost:$('mqHost').value.trim(),mqPort:+$('mqPort').value||8883,mqUser:$('mqUser').value.trim(),mqPass:$('mqPass').value});$('mqPass').value='';toast('Saved — connecting to the cloud…')}catch(x){toast(x.message)}};
+$('logout').onclick=()=>{try{localStorage.removeItem('irrCloud')}catch(e){}if(MQ)MQ.end(true);location.reload()};
+$('lgGo').onclick=()=>{const c={host:$('lgHost').value.trim().replace(/^\w+:\/\//,'').replace(/[:\/].*$/,''),user:$('lgUser').value.trim(),pass:$('lgPass').value,dev:$('lgDev').value.trim().toUpperCase()};
+  if(!c.host||!c.user||!c.pass||!c.dev){$('lgMsg').textContent='Fill in all four fields';return}remoteConnect(c).catch(e=>$('lgMsg').textContent=e.message)};
+$('resume').onchange=async e=>{try{await api(REMOTE?'/api/resume':'/api/net',{resume:e.target.value==='1'});toast('Saved')}catch(x){toast(x.message)}};
+$('relayType').onchange=async e=>{try{await api('/api/net',{relayLow:e.target.value==='1'});toast('Saved — all lines switched OFF');poll()}catch(x){toast(x.message)}};
+$('saveAdmin').onclick=async()=>{try{await api('/api/net',{admin:$('admin').value});toast('Password saved');$('admin').value=''}catch(x){toast(x.message)}};
+window.addEventListener('beforeunload',e=>{if(S&&dirty()){e.preventDefault();e.returnValue=''}});
+
+trNode(document.body);
+if(LANG==='ar')new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trNode(m.target);else for(const a of m.addedNodes)trNode(a)}}).observe(document.body,{childList:true,subtree:true,characterData:true});
+$('lang').onclick=()=>{try{localStorage.setItem('irrLang',LANG==='ar'?'en':'ar')}catch(e){}location.reload()};
+/* ---------- installable app (only when opened from the internet, e.g. GitHub Pages) ---------- */
+let INSTALL=null;
+if(REMOTE&&location.protocol==='https:'){
+  const add=(t,a)=>{const e=document.createElement(t);for(const k in a)e.setAttribute(k,a[k]);document.head.appendChild(e)};
+  add('link',{rel:'manifest',href:'manifest.webmanifest'});add('link',{rel:'apple-touch-icon',href:'apple-touch-icon.png'});
+  add('meta',{name:'theme-color',content:'#0d3b2a'});add('meta',{name:'apple-mobile-web-app-capable',content:'yes'});
+  add('meta',{name:'apple-mobile-web-app-title',content:L('Irrigation','الري')});
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();INSTALL=e;$('install').style.display=$('install2').style.display=''});
+  const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+  if(/iPhone|iPad/.test(navigator.userAgent)&&!standalone)$('iosHint').style.display='';
+}
+const doInstall=async()=>{if(!INSTALL)return;INSTALL.prompt();await INSTALL.userChoice;INSTALL=null;$('install').style.display=$('install2').style.display='none'};
+$('install').onclick=doInstall;$('install2').onclick=doInstall;
+if(REMOTE){
+  document.body.classList.add('is-remote');$('bar').innerHTML='<span class="pill">☁ Remote · not signed in</span>';$('app').style.display='none';$('login').style.display='';
+  let c=null;try{c=JSON.parse(localStorage.getItem('irrCloud')||'null')}catch(e){}
+  if(c){$('lgHost').value=c.host;$('lgUser').value=c.user;$('lgPass').value=c.pass;$('lgDev').value=c.dev;remoteConnect(c).catch(e=>$('lgMsg').textContent=e.message)}
+  setInterval(poll,1000);
+}else{loadScn().catch(()=>toast('Could not load scenarios'));poll();setInterval(poll,2000)}
+</script>
+</body>
+</html>
