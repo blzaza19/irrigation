@@ -1,6 +1,6 @@
 // Service worker: lets the app open from the home screen and start even with a weak connection.
 // The live data itself always comes from the cloud (MQTT), never from this cache.
-const CACHE = 'irrigation-app-v1';
+const CACHE = 'irrigation-app-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
